@@ -1,0 +1,532 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>toolbox: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/tsawler/toolbox/tools.go (93.8%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package toolbox
+
+import (
+        "bytes"
+        "crypto/rand"
+        "encoding/json"
+        "encoding/xml"
+        "errors"
+        "fmt"
+        "io"
+        "net/http"
+        "os"
+        "path"
+        "path/filepath"
+        "regexp"
+        "strings"
+)
+
+const randomStringSource = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0987654321_+"
+
+// Tools is the type for this package. Create a variable of this type, and you have access
+// to all the exported methods with the receiver type *Tools.
+type Tools struct {
+        MaxJSONSize        int      // maximum size of JSON file we'll process
+        MaxXMLSize         int      // maximum size of XML file we'll process
+        MaxFileSize        int      // maximum size of uploaded files in bytes
+        AllowedFileTypes   []string // allowed file types for upload (e.g. image/jpeg)
+        AllowUnknownFields bool     // if set to true, allow unknown fields in JSON
+}
+
+// JSONResponse is the type used for sending JSON around.
+type JSONResponse struct {
+        Error   bool        `json:"error"`
+        Message string      `json:"message"`
+        Data    interface{} `json:"data,omitempty"`
+}
+
+// XMLResponse is the type used for sending XML around.
+type XMLResponse struct {
+        Error   bool        `xml:"error"`
+        Message string      `xml:"message"`
+        Data    interface{} `xml:"data,omitempty"`
+}
+
+// ReadJSON tries to read the body of a request and converts it from JSON to a variable. The third parameter, data,
+// is expected to be a pointer, so that we can read data into it.
+func (t *Tools) ReadJSON(w http.ResponseWriter, r *http.Request, data interface{}) error <span class="cov8" title="1">{
+
+        // Check content-type header; it should be application/json. If it's not specified,
+        // try to decode the body anyway.
+        if r.Header.Get("Content-Type") != "" </span><span class="cov8" title="1">{
+                contentType := r.Header.Get("Content-Type")
+                if strings.ToLower(contentType) != "application/json" </span><span class="cov8" title="1">{
+                        return errors.New("the Content-Type header is not application/json")
+                }</span>
+        }
+
+        // Set a sensible default for the maximum payload size.
+        <span class="cov8" title="1">maxBytes := 1024 * 1024 // one megabyte
+
+        // If MaxJSONSize is set, use that value instead of default.
+        if t.MaxJSONSize != 0 </span><span class="cov8" title="1">{
+                maxBytes = t.MaxJSONSize
+        }</span>
+        <span class="cov8" title="1">r.Body = http.MaxBytesReader(w, r.Body, int64(maxBytes))
+
+        dec := json.NewDecoder(r.Body)
+
+        // Should we allow unknown fields?
+        if !t.AllowUnknownFields </span><span class="cov8" title="1">{
+                dec.DisallowUnknownFields()
+        }</span>
+
+        // Attempt to decode the data, and figure out what the error is, if any, to send back a human-readable
+        // response.
+        <span class="cov8" title="1">err := dec.Decode(data)
+        if err != nil </span><span class="cov8" title="1">{
+                var syntaxError *json.SyntaxError
+                var unmarshalTypeError *json.UnmarshalTypeError
+                var invalidUnmarshalError *json.InvalidUnmarshalError
+
+                switch </span>{
+                case errors.As(err, &amp;syntaxError):<span class="cov8" title="1">
+                        return fmt.Errorf("body contains badly-formed JSON (at character %d)", syntaxError.Offset)</span>
+
+                case errors.Is(err, io.ErrUnexpectedEOF):<span class="cov8" title="1">
+                        return errors.New("body contains badly-formed JSON")</span>
+
+                case errors.As(err, &amp;unmarshalTypeError):<span class="cov8" title="1">
+                        return fmt.Errorf("body contains incorrect JSON type for field %q at offset %d", unmarshalTypeError.Field, unmarshalTypeError.Offset)</span>
+
+                case errors.Is(err, io.EOF):<span class="cov8" title="1">
+                        return errors.New("body must not be empty")</span>
+
+                case strings.HasPrefix(err.Error(), "json: unknown field "):<span class="cov8" title="1">
+                        fieldName := strings.TrimPrefix(err.Error(), "json: unknown field ")
+                        return fmt.Errorf("body contains unknown key %s", fieldName)</span>
+
+                case err.Error() == "http: request body too large":<span class="cov8" title="1">
+                        return fmt.Errorf("body must not be larger than %d bytes", maxBytes)</span>
+
+                case errors.As(err, &amp;invalidUnmarshalError):<span class="cov8" title="1">
+                        return fmt.Errorf("error unmarshalling json: %s", err.Error())</span>
+
+                default:<span class="cov0" title="0">
+                        return err</span>
+                }
+        }
+
+        <span class="cov8" title="1">err = dec.Decode(&amp;struct{}{})
+        if err != io.EOF </span><span class="cov8" title="1">{
+                return errors.New("body must only contain a single JSON value")
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// WriteJSON takes a response status code and arbitrary data and writes a JSON response to the client.
+func (t *Tools) WriteJSON(w http.ResponseWriter, status int, data interface{}, headers ...http.Header) error <span class="cov8" title="1">{
+        out, err := json.Marshal(data)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        // If we have a value as the last parameter in the function call, then we are setting a custom header.
+        <span class="cov8" title="1">if len(headers) &gt; 0 </span><span class="cov8" title="1">{
+                for key, value := range headers[0] </span><span class="cov8" title="1">{
+                        w.Header()[key] = value
+                }</span>
+        }
+
+        // Set the content type and send response.
+        <span class="cov8" title="1">w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(status)
+        _, _ = w.Write(out)
+
+        return nil</span>
+}
+
+// ErrorJSON takes an error, and optionally a response status code, and generates and sends
+// a JSON error response.
+func (t *Tools) ErrorJSON(w http.ResponseWriter, err error, status ...int) error <span class="cov8" title="1">{
+        statusCode := http.StatusBadRequest
+
+        // If a custom response code is specified, use that instead of bad request.
+        if len(status) &gt; 0 </span><span class="cov8" title="1">{
+                statusCode = status[0]
+        }</span>
+
+        <span class="cov8" title="1">var payload JSONResponse
+        payload.Error = true
+        payload.Message = err.Error()
+
+        return t.WriteJSON(w, statusCode, payload)</span>
+}
+
+// RandomString returns a random string of letters of length n.
+func (t *Tools) RandomString(n int) string <span class="cov8" title="1">{
+        s, r := make([]rune, n), []rune(randomStringSource)
+        for i := range s </span><span class="cov8" title="1">{
+                p, _ := rand.Prime(rand.Reader, len(r))
+                x, y := p.Uint64(), uint64(len(r))
+                s[i] = r[x%y]
+        }</span>
+        <span class="cov8" title="1">return string(s)</span>
+}
+
+// PushJSONToRemote posts arbitrary json to some url, and returns the response, the response
+// status code, and error, if any. The final parameter, client, is optional, and will default
+// to the standard http.Client. It exists to make testing possible without an active remote
+// url.
+func (t *Tools) PushJSONToRemote(uri string, data interface{}, client ...*http.Client) (*http.Response, int, error) <span class="cov8" title="1">{
+        // create json we'll send
+        jsonData, err := json.Marshal(data)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, 0, err
+        }</span>
+
+        <span class="cov8" title="1">httpClient := &amp;http.Client{}
+        if len(client) &gt; 0 </span><span class="cov8" title="1">{
+                httpClient = client[0]
+        }</span>
+
+        // Build the request and set header.
+        <span class="cov8" title="1">request, err := http.NewRequest("POST", uri, bytes.NewBuffer(jsonData))
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, 0, err
+        }</span>
+        <span class="cov8" title="1">request.Header.Set("Content-Type", "application/json")
+
+        // Call the url.
+        response, err := httpClient.Do(request)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, 0, err
+        }</span>
+        <span class="cov8" title="1">defer response.Body.Close()
+
+        return response, response.StatusCode, nil</span>
+}
+
+// DownloadStaticFile downloads a file, and tries to force the browser to avoid displaying it in
+// the browser window by setting content-disposition. It also allows specification of the display name.
+func (t *Tools) DownloadStaticFile(w http.ResponseWriter, r *http.Request, p, file, displayName string) <span class="cov8" title="1">{
+        fp := path.Join(p, file)
+        w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", displayName))
+
+        http.ServeFile(w, r, fp)
+}</span>
+
+// UploadedFile is the type used for the uploaded file.
+type UploadedFile struct {
+        NewFileName      string
+        OriginalFileName string
+        FileSize         int64
+}
+
+// UploadOneFile is just a convenience method that calls UploadFiles, but expects only one file to
+// be in the upload.
+func (t *Tools) UploadOneFile(r *http.Request, uploadDir string, rename ...bool) (*UploadedFile, error) <span class="cov8" title="1">{
+        renameFile := true
+        if len(rename) &gt; 0 </span><span class="cov8" title="1">{
+                renameFile = rename[0]
+        }</span>
+
+        <span class="cov8" title="1">files, err := t.UploadFiles(r, uploadDir, renameFile)
+        if err != nil </span><span class="cov8" title="1">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return files[0], nil</span>
+}
+
+// UploadFiles uploads one or more file to a specified directory, and gives the files a random name.
+// It returns a slice containing the newly named files, the original file names, the size of the files,
+// and potentially an error. If the optional last parameter is set to true, then we will not rename
+// the files, but will use the original file names.
+func (t *Tools) UploadFiles(r *http.Request, uploadDir string, rename ...bool) ([]*UploadedFile, error) <span class="cov8" title="1">{
+        // check to see if we are renaming the uploadedFiles with the optional last parameter.
+        renameFile := true
+        if len(rename) &gt; 0 </span><span class="cov8" title="1">{
+                renameFile = rename[0]
+        }</span>
+
+        <span class="cov8" title="1">var uploadedFiles []*UploadedFile
+
+        // Create the upload directory if it does not exist.
+        err := t.CreateDirIfNotExist(uploadDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        // Sanity check on t.MaxFileSize.
+        <span class="cov8" title="1">if t.MaxFileSize == 0 </span><span class="cov8" title="1">{
+                t.MaxFileSize = 1024 * 1024 * 5 // 5 megabytes.
+        }</span>
+
+        // Parse the form, so we have access to the file.
+        <span class="cov8" title="1">err = r.ParseMultipartForm(int64(t.MaxFileSize))
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("error parsing form data")
+        }</span>
+
+        <span class="cov8" title="1">for _, fHeaders := range r.MultipartForm.File </span><span class="cov8" title="1">{
+                for _, hdr := range fHeaders </span><span class="cov8" title="1">{
+                        uploadedFiles, err = func(uploadedFiles []*UploadedFile) ([]*UploadedFile, error) </span><span class="cov8" title="1">{
+                                var uploadedFile UploadedFile
+                                infile, err := hdr.Open()
+                                if err != nil </span><span class="cov0" title="0">{
+                                        return nil, err
+                                }</span>
+                                <span class="cov8" title="1">defer infile.Close()
+
+                                if hdr.Size &gt; int64(t.MaxFileSize) </span><span class="cov8" title="1">{
+                                        return nil, fmt.Errorf("the uploaded file is too big, and must be less than %d", t.MaxFileSize)
+                                }</span>
+
+                                <span class="cov8" title="1">buff := make([]byte, 512)
+                                _, err = infile.Read(buff)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        return nil, err
+                                }</span>
+
+                                <span class="cov8" title="1">allowed := false
+                                filetype := http.DetectContentType(buff)
+                                if len(t.AllowedFileTypes) &gt; 0 </span><span class="cov8" title="1">{
+                                        for _, x := range t.AllowedFileTypes </span><span class="cov8" title="1">{
+                                                if strings.EqualFold(filetype, x) </span><span class="cov8" title="1">{
+                                                        allowed = true
+                                                }</span>
+                                        }
+                                } else<span class="cov8" title="1"> {
+                                        allowed = true
+                                }</span>
+
+                                <span class="cov8" title="1">if !allowed </span><span class="cov8" title="1">{
+                                        return nil, errors.New("the uploaded file type is not permitted")
+                                }</span>
+
+                                <span class="cov8" title="1">_, err = infile.Seek(0, 0)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        fmt.Println(err)
+                                        return nil, err
+                                }</span>
+
+                                <span class="cov8" title="1">if renameFile </span><span class="cov8" title="1">{
+                                        uploadedFile.NewFileName = fmt.Sprintf("%s%s", t.RandomString(25), filepath.Ext(hdr.Filename))
+                                }</span> else<span class="cov8" title="1"> {
+                                        uploadedFile.NewFileName = hdr.Filename
+                                }</span>
+                                <span class="cov8" title="1">uploadedFile.OriginalFileName = hdr.Filename
+
+                                var outfile *os.File
+                                defer outfile.Close()
+
+                                if outfile, err = os.Create(filepath.Join(uploadDir, uploadedFile.NewFileName)); nil != err </span><span class="cov8" title="1">{
+                                        return nil, err
+                                }</span> else<span class="cov8" title="1"> {
+                                        fileSize, err := io.Copy(outfile, infile)
+                                        if err != nil </span><span class="cov0" title="0">{
+                                                return nil, err
+                                        }</span>
+                                        <span class="cov8" title="1">uploadedFile.FileSize = fileSize</span>
+                                }
+
+                                <span class="cov8" title="1">uploadedFiles = append(uploadedFiles, &amp;uploadedFile)
+
+                                return uploadedFiles, nil</span>
+                        }(uploadedFiles)
+                        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
+                                return uploadedFiles, err
+                        }</span>
+                }
+        }
+        <span class="cov8" title="1">return uploadedFiles, nil</span>
+}
+
+// CreateDirIfNotExist creates a directory, and all necessary parent directories, if it does not exist.
+func (t *Tools) CreateDirIfNotExist(path string) error <span class="cov8" title="1">{
+        const mode = 0755
+        if _, err := os.Stat(path); os.IsNotExist(err) </span><span class="cov8" title="1">{
+                err := os.MkdirAll(path, mode)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Slugify is a (very) simple means of creating a slug from a provided string.
+func (t *Tools) Slugify(s string) (string, error) <span class="cov8" title="1">{
+        if s == "" </span><span class="cov8" title="1">{
+                return "", errors.New("empty string not permitted")
+        }</span>
+        <span class="cov8" title="1">var re = regexp.MustCompile(`[^a-z\d]+`)
+        slug := strings.Trim(re.ReplaceAllString(strings.ToLower(s), "-"), "-")
+        if len(slug) == 0 </span><span class="cov8" title="1">{
+                return "", errors.New("after removing characters, slug is zero length")
+        }</span>
+
+        <span class="cov8" title="1">return slug, nil</span>
+}
+
+// WriteXML takes a response status code and arbitrary data and writes an XML response to the client.
+// The Content-Type header is set to application/xml.
+func (t *Tools) WriteXML(w http.ResponseWriter, status int, data interface{}, headers ...http.Header) error <span class="cov8" title="1">{
+        out, err := xml.Marshal(data)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        // If we have a value as the last parameter in the function call, then we are setting a custom header.
+        <span class="cov8" title="1">if len(headers) &gt; 0 </span><span class="cov8" title="1">{
+                for key, value := range headers[0] </span><span class="cov8" title="1">{
+                        w.Header()[key] = value
+                }</span>
+        }
+
+        // Set the content type and send response. According to RFC 7303, text/xml and application/xml are to be
+        // treated as the same, so we'll just pick one.
+        <span class="cov8" title="1">w.Header().Set("Content-Type", "application/xml")
+        w.WriteHeader(status)
+        _, _ = w.Write(out)
+
+        return nil</span>
+}
+
+// ReadXML tries to read the body of an XML request into a variable. The third parameter, data,
+// is expected to be a pointer, so that we can read data into it.
+func (t *Tools) ReadXML(w http.ResponseWriter, r *http.Request, data interface{}) error <span class="cov8" title="1">{
+        maxBytes := 1024 * 1024 // one megabyte
+
+        // If MaxXMLSize is set, use that value instead of default.
+        if t.MaxXMLSize != 0 </span><span class="cov8" title="1">{
+                maxBytes = t.MaxXMLSize
+        }</span>
+        <span class="cov8" title="1">r.Body = http.MaxBytesReader(w, r.Body, int64(maxBytes))
+
+        dec := xml.NewDecoder(r.Body)
+
+        // Attempt to decode the data.
+        err := dec.Decode(data)
+        if err != nil </span><span class="cov8" title="1">{
+                return err
+        }</span>
+
+        <span class="cov8" title="1">err = dec.Decode(&amp;struct{}{})
+        if err != io.EOF </span><span class="cov8" title="1">{
+                return errors.New("body must only contain a single XML value")
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// ErrorXML takes an error, and optionally a response status code, and generates and sends
+// an XML error response.
+func (t *Tools) ErrorXML(w http.ResponseWriter, err error, status ...int) error <span class="cov8" title="1">{
+        statusCode := http.StatusBadRequest
+
+        // If a custom response code is specified, use that instead of bad request.
+        if len(status) &gt; 0 </span><span class="cov8" title="1">{
+                statusCode = status[0]
+        }</span>
+
+        <span class="cov8" title="1">var payload XMLResponse
+        payload.Error = true
+        payload.Message = err.Error()
+
+        return t.WriteXML(w, statusCode, payload)</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
