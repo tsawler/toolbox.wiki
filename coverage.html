@@ -330,7 +330,7 @@ func (t *Tools) UploadFiles(r *http.Request, uploadDir string, rename ...bool) (
         // Parse the form, so we have access to the file.
         <span class="cov8" title="1">err = r.ParseMultipartForm(int64(t.MaxFileSize))
         if err != nil </span><span class="cov0" title="0">{
-                return nil, fmt.Errorf("error parsing form data")
+                return nil, fmt.Errorf("error parsing form data: %v", err)
         }</span>
 
         <span class="cov8" title="1">for _, fHeaders := range r.MultipartForm.File </span><span class="cov8" title="1">{
