@@ -387,15 +387,14 @@ func (t *Tools) UploadFiles(r *http.Request, uploadDir string, rename ...bool) (
 
                                 if outfile, err = os.Create(filepath.Join(uploadDir, uploadedFile.NewFileName)); nil != err </span><span class="cov8" title="1">{
                                         return nil, err
-                                }</span> else<span class="cov8" title="1"> {
-                                        fileSize, err := io.Copy(outfile, infile)
-                                        if err != nil </span><span class="cov0" title="0">{
-                                                return nil, err
-                                        }</span>
-                                        <span class="cov8" title="1">uploadedFile.FileSize = fileSize</span>
-                                }
+                                }</span>
+                                <span class="cov8" title="1">fileSize, err := io.Copy(outfile, infile)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        return nil, err
+                                }</span>
+                                <span class="cov8" title="1">uploadedFile.FileSize = fileSize
 
-                                <span class="cov8" title="1">uploadedFiles = append(uploadedFiles, &amp;uploadedFile)
+                                uploadedFiles = append(uploadedFiles, &amp;uploadedFile)
 
                                 return uploadedFiles, nil</span>
                         }(uploadedFiles)
