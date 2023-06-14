@@ -55,7 +55,7 @@
 			<div id="nav">
 				<select id="files">
 				
-				<option value="file0">github.com/tsawler/toolbox/tools.go (94.3%)</option>
+				<option value="file0">github.com/tsawler/toolbox/tools.go (94.4%)</option>
 				
 				</select>
 			</div>
@@ -451,7 +451,9 @@ func (t *Tools) WriteXML(w http.ResponseWriter, status int, data interface{}, he
         // treated as the same, so we'll just pick one.
         <span class="cov8" title="1">w.Header().Set("Content-Type", "application/xml")
         w.WriteHeader(status)
-        _, _ = w.Write(out)
+        // Add the XML header.
+        xmlOut := []byte(xml.Header + string(out))
+        _, _ = w.Write(xmlOut)
 
         return nil</span>
 }
