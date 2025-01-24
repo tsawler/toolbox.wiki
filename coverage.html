@@ -344,7 +344,7 @@ func (t *Tools) UploadFiles(r *http.Request, uploadDir string, rename ...bool) (
                 t.MaxFileSize = defaultMaxUpload
         }</span>
 
-        // Parse the form, so we have access to the file.
+        // Parse the form, so we have access to the file. Payload is limited to MaxFileSize.
         <span class="cov8" title="1">err = r.ParseMultipartForm(int64(t.MaxFileSize))
         if err != nil </span><span class="cov0" title="0">{
                 return nil, fmt.Errorf("error parsing form data: %v", err)
